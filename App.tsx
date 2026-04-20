@@ -142,7 +142,6 @@ const App: React.FC = () => {
   };
 
   const handleSocialLogin = (provider: 'google' | 'apple') => {
-    if (provider === 'google') return;
     localStorage.setItem('loggedInUser', `${provider} User`);
     setIsAuthenticated(true);
     setAuthError('');

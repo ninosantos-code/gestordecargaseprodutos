@@ -33,7 +33,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, onRegister, onSocialLogin, onGoo
 
   useEffect(() => {
     if (!googleClientId) {
-      setGoogleError('Defina VITE_GOOGLE_CLIENT_ID para habilitar o login com Google.');
+      setGoogleError('Google OAuth não configurado: o botão fará login rápido local.');
       return;
     }
 
@@ -66,12 +66,14 @@ const Login: React.FC<LoginProps> = ({ onLogin, onRegister, onSocialLogin, onGoo
     setGoogleError('');
 
     if (!googleClientId) {
-      setGoogleError('VITE_GOOGLE_CLIENT_ID não configurado.');
+      setGoogleError('Google OAuth não configurado. Entrando no modo rápido.');
+      onSocialLogin('google');
       return;
     }
 
     if (!googleReady || !window.google?.accounts?.id) {
-      setGoogleError('Google Sign-In ainda não está pronto. Tente novamente em alguns segundos.');
+      setGoogleError('Google Sign-In indisponível no momento. Entrando no modo rápido.');
+      onSocialLogin('google');
       return;
     }
 
@@ -79,7 +81,8 @@ const Login: React.FC<LoginProps> = ({ onLogin, onRegister, onSocialLogin, onGoo
       client_id: googleClientId,
       callback: response => {
         if (!response.credential) {
-          setGoogleError('O Google não retornou as credenciais de acesso.');
+          setGoogleError('O Google não retornou credenciais. Entrando no modo rápido.');
+          onSocialLogin('google');
           return;
         }
         onGoogleCredentialLogin(response.credential);
@@ -167,10 +170,9 @@ const Login: React.FC<LoginProps> = ({ onLogin, onRegister, onSocialLogin, onGoo
               type="button"
               onClick={handleGoogleSignIn}
               className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-3 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={!googleClientId}
             >
               <GoogleIcon className="h-5 w-5" />
-              {googleClientId ? 'Entrar com Google' : 'Google indisponível'}
+              Entrar com Google
             </button>
             <button
               type="button"
