@@ -16,5 +16,6 @@ View your app in AI Studio: https://ai.studio/apps/drive/1J0uZSfgHLqNiZkQz-agWUw
 1. Install dependencies:
    `npm install`
 2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
+3. (Optional, required for real Google login) set `VITE_GOOGLE_CLIENT_ID` in `.env.local` with your OAuth Web Client ID
+4. Run the app:
    `npm run dev`
