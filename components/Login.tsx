@@ -1,17 +1,57 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { UserIcon, GoogleIcon, AppleIcon } from './icons';
 
 interface LoginProps {
   onLogin: (user: string, pass: string) => void;
   onRegister: (user: string, pass: string) => void;
   onSocialLogin: (provider: 'google' | 'apple') => void;
+  onGoogleCredentialLogin: (credential: string) => void;
   error: string;
 }
 
-const Login: React.FC<LoginProps> = ({ onLogin, onRegister, onSocialLogin, error }) => {
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize: (config: { client_id: string; callback: (response: { credential: string }) => void }) => void;
+          prompt: () => void;
+        };
+      };
+    };
+  }
+}
+
+const Login: React.FC<LoginProps> = ({ onLogin, onRegister, onSocialLogin, onGoogleCredentialLogin, error }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isRegistering, setIsRegistering] = useState(false);
+  const [googleReady, setGoogleReady] = useState(false);
+  const [googleError, setGoogleError] = useState('');
+
+  const googleClientId = (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '';
+
+  useEffect(() => {
+    if (!googleClientId) {
+      setGoogleError('Defina VITE_GOOGLE_CLIENT_ID para habilitar o login com Google.');
+      return;
+    }
+
+    const existingScript = document.getElementById('google-identity-services');
+    if (existingScript) {
+      setGoogleReady(!!window.google?.accounts?.id);
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.id = 'google-identity-services';
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => setGoogleReady(true);
+    script.onerror = () => setGoogleError('Não foi possível carregar o Google Identity Services.');
+    document.body.appendChild(script);
+  }, [googleClientId]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,95 +62,134 @@ const Login: React.FC<LoginProps> = ({ onLogin, onRegister, onSocialLogin, error
     }
   };
 
+  const handleGoogleSignIn = () => {
+    setGoogleError('');
+
+    if (!googleClientId) {
+      setGoogleError('VITE_GOOGLE_CLIENT_ID não configurado.');
+      return;
+    }
+
+    if (!googleReady || !window.google?.accounts?.id) {
+      setGoogleError('Google Sign-In ainda não está pronto. Tente novamente em alguns segundos.');
+      return;
+    }
+
+    window.google.accounts.id.initialize({
+      client_id: googleClientId,
+      callback: response => {
+        if (!response.credential) {
+          setGoogleError('O Google não retornou as credenciais de acesso.');
+          return;
+        }
+        onGoogleCredentialLogin(response.credential);
+      },
+    });
+
+    window.google.accounts.id.prompt();
+  };
+
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-slate-900 flex flex-col justify-center items-center p-4">
-      <div className="w-full max-w-sm">
-        <div className="flex justify-center items-center gap-3 mb-8">
-            <UserIcon className="w-10 h-10 text-blue-600" />
-            <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-                Gestão de Volumes
-            </h1>
-        </div>
-        <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl p-8">
-          <h2 className="text-2xl font-bold text-center text-slate-800 dark:text-slate-200 mb-6">
-            {isRegistering ? 'Criar Conta' : 'Login'}
-          </h2>
-          {error && <p className="bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 p-3 rounded-lg text-center mb-4 text-sm">{error}</p>}
-          <form onSubmit={handleSubmit} className="space-y-6">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 p-4">
+      <div className="absolute -left-20 top-10 h-72 w-72 rounded-full bg-blue-600/40 blur-3xl" />
+      <div className="absolute -right-20 bottom-10 h-72 w-72 rounded-full bg-fuchsia-500/30 blur-3xl" />
+
+      <div className="relative grid w-full max-w-5xl overflow-hidden rounded-3xl border border-white/10 bg-white/10 shadow-2xl backdrop-blur-xl lg:grid-cols-2">
+        <section className="hidden flex-col justify-between bg-gradient-to-br from-blue-600 to-indigo-700 p-10 text-white lg:flex">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-blue-100">Sistema inteligente</p>
+            <h1 className="mt-4 text-4xl font-black leading-tight">Gestão de Volumes e Vendas em um só lugar</h1>
+            <p className="mt-5 text-blue-100/90">Acompanhe clientes, pagamentos, volumes e PDV com uma interface mais atual e organizada.</p>
+          </div>
+          <p className="text-sm text-blue-100/90">Acesse sua conta para continuar.</p>
+        </section>
+
+        <section className="bg-white p-8 sm:p-10">
+          <div className="mb-8 flex items-center gap-3">
+            <div className="rounded-2xl bg-blue-100 p-3 text-blue-600">
+              <UserIcon className="h-7 w-7" />
+            </div>
             <div>
-              <label htmlFor="username" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Bem-vindo</p>
+              <h2 className="text-2xl font-bold text-slate-900">{isRegistering ? 'Criar conta' : 'Entrar na plataforma'}</h2>
+            </div>
+          </div>
+
+          {error && <p className="mb-4 rounded-xl bg-red-50 p-3 text-center text-sm text-red-600">{error}</p>}
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div>
+              <label htmlFor="username" className="mb-1.5 block text-sm font-semibold text-slate-700">
                 Usuário
               </label>
               <input
                 type="text"
                 id="username"
                 value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                onChange={e => setUsername(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 placeholder="Digite seu usuário"
                 required
                 autoFocus
               />
             </div>
             <div>
-              <label htmlFor="password"className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="password" className="mb-1.5 block text-sm font-semibold text-slate-700">
                 Senha
               </label>
               <input
                 type="password"
                 id="password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                onChange={e => setPassword(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 placeholder="Digite sua senha"
                 required
               />
             </div>
-            <button type="submit" className="w-full px-6 py-3 rounded-lg text-white bg-blue-600 hover:bg-blue-700 font-semibold transition shadow-md hover:shadow-lg">
-                {isRegistering ? 'Registrar' : 'Entrar'}
+
+            <button type="submit" className="w-full rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white transition hover:bg-slate-700">
+              {isRegistering ? 'Registrar' : 'Entrar'}
             </button>
           </form>
 
-            <div className="relative my-6">
-                <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-slate-300 dark:border-slate-600"></div>
-                </div>
-                <div className="relative flex justify-center text-sm">
-                <span className="px-2 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                    OU
-                </span>
-                </div>
+          <div className="relative my-6">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-slate-200"></div>
             </div>
-            
-            <div className="space-y-3">
-                <button 
-                    type="button" 
-                    onClick={() => onSocialLogin('google')}
-                    className="w-full flex items-center justify-center gap-3 px-6 py-3 rounded-lg bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-600 font-semibold transition"
-                >
-                    <GoogleIcon className="w-5 h-5" />
-                    Entrar com Google
-                </button>
-                <button 
-                    type="button" 
-                    onClick={() => onSocialLogin('apple')}
-                    className="w-full flex items-center justify-center gap-3 px-6 py-3 rounded-lg bg-black text-white hover:bg-gray-800 font-semibold transition"
-                >
-                    <AppleIcon className="w-5 h-5" />
-                    Entrar com Apple
-                </button>
+            <div className="relative flex justify-center text-sm">
+              <span className="bg-white px-3 text-slate-400">ou continue com</span>
             </div>
+          </div>
 
-
-          <div className="mt-6 text-center">
+          <div className="space-y-3">
             <button
-                onClick={() => setIsRegistering(!isRegistering)}
-                className="text-sm text-blue-600 dark:text-blue-400 hover:underline"
+              type="button"
+              onClick={handleGoogleSignIn}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-3 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={!googleClientId}
             >
-                {isRegistering ? 'Já tem uma conta? Faça login' : 'Não tem uma conta? Cadastre-se'}
+              <GoogleIcon className="h-5 w-5" />
+              {googleClientId ? 'Entrar com Google' : 'Google indisponível'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onSocialLogin('apple')}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-black px-6 py-3 font-semibold text-white transition hover:bg-slate-800"
+            >
+              <AppleIcon className="h-5 w-5" />
+              Entrar com Apple
             </button>
           </div>
-        </div>
+
+          {googleError && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">{googleError}</p>}
+
+          <div className="mt-6 text-center">
+            <button onClick={() => setIsRegistering(!isRegistering)} className="text-sm font-medium text-blue-600 hover:underline">
+              {isRegistering ? 'Já tem uma conta? Faça login' : 'Não tem uma conta? Cadastre-se'}
+            </button>
+          </div>
+        </section>
       </div>
     </div>
   );
